@@ -371,9 +371,9 @@
   {
    "description": "Lampiran 1 – Surat Perlantikan Ejen Jualan Helocore",
    "icon": "📝",
-   "status": "active",
+   "status": "hidden",
    "createdAt": "2026-11-25",
-   "updatedAt": "2026-11-25",
+   "updatedAt": "2026-12-02",
    "sortOrder": 21,
    "menuId": "ejen",
    "id": "pengakuan",
