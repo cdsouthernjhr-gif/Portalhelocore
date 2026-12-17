@@ -1291,10 +1291,10 @@
   {
    "description": "",
    "icon": "",
-   "status": "active",
+   "status": "hidden",
    "sortOrder": 1,
    "createdAt": "2026-10-03",
-   "updatedAt": "2026-11-18",
+   "updatedAt": "2026-12-17",
    "id": "notis",
    "title": "Komisyen aktif mengikut tiers,beli banyak dapat banyak.klik sini untuk maklumat lanjut",
    "message": "Jangan segan untuk hubungi saya jika ada persoalan",
@@ -1305,6 +1305,20 @@
    "tamat": "2026-12-31",
    "btnText": "",
    "btnUrl": "#/m/tempahan/komisyen-tiers"
+  },
+  {
+   "description": "",
+   "icon": "",
+   "status": "active",
+   "sortOrder": 2,
+   "createdAt": "2026-10-03",
+   "updatedAt": "2026-12-17",
+   "id": "notifikasi-bergerak",
+   "title": "Promosi Back to School datang lagi.Klik untuk maklumat lanjut.",
+   "menuId": "",
+   "mula": "2026-12-17",
+   "tamat": "2027-01-31",
+   "btnUrl": "#/m/promosi"
   }
  ],
  "pages": [
