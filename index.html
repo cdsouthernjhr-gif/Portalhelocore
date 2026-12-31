@@ -91,6 +91,18 @@ label{display:block;font-weight:600;margin:14px 0 6px}
 .chk{display:flex;align-items:center;gap:12px;min-height:48px;margin:8px 0 0;padding:8px 14px;background:var(--bg);border:2px solid var(--line);border-radius:14px;font-weight:400;cursor:pointer}
 .chk input{width:24px;height:24px;min-height:24px;flex:none;padding:0;margin:0;accent-color:var(--brand)}
 .chks[aria-invalid="true"] .chk{border-color:var(--err)}
+.sigf{border:0;padding:0;margin:0;min-width:0}
+.sigpad{position:relative;background:#fff;border:2px solid var(--line);border-radius:14px;overflow:hidden}
+.sigf[aria-invalid="true"] .sigpad{border-color:var(--err)}
+.sigpad canvas{display:block;width:100%;height:auto;aspect-ratio:700/260;touch-action:none;cursor:crosshair}
+.sigpad.lock canvas{cursor:default;opacity:.95}
+.sigpad .sl{position:absolute;left:6%;right:6%;bottom:26%;border-bottom:2px dotted #9aa3b5;pointer-events:none}
+.sigbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.sigbar button{flex:1 1 90px;min-height:44px;border:2px solid var(--line);background:var(--bg);border-radius:12px;font:inherit;font-weight:600;cursor:pointer;color:inherit}
+.sigbar button.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.sigst{margin-top:6px;font-size:.9rem;min-height:1.2em}
+.dgal{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.dgal img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;display:block;background:#fff}
 .req{color:var(--err)}
 input,select,textarea{width:100%;min-height:48px;font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:10px 14px}
 textarea{min-height:110px;resize:vertical}
@@ -320,7 +332,7 @@ function problems() {
 }
 function renderTemplate(tpl, vals, fields) {
   const types = Object.fromEntries(fields.filter(f => f.name).map(f => [f.name, f.type]));
-  const get = k => { const v = (vals[k] ?? "").toString().trim(); return types[k] === "date" && v ? v.split("-").reverse().join("/") : v; };
+  const get = k => { const v = (vals[k] ?? "").toString().trim(); if (types[k] === "sign") return v ? "Ya (tandatangan digital dalam gambar)" : ""; return types[k] === "date" && v ? v.split("-").reverse().join("/") : v; };
   return tpl.split("\n").map(line => {
     let drop = false;
     line = line.replace(/\{\{(\??)(\w+)\}\}/g, (_, opt, k) => { const v = get(k); if (opt && !v) drop = true; return v || "…"; });
@@ -380,6 +392,7 @@ function FormRenderer(form) {
     if (f.type === "textarea") ctl = `<textarea ${common} rows="4"></textarea>`;
     else if (f.type === "select") ctl = `<select ${common}><option value="">— Pilih —</option>${f.options.map(o => `<option>${esc(o)}</option>`).join("")}</select>`;
     else if (f.type === "tickbox") ctl = `<fieldset class="chks" name="${f.name}" id="${id}" tabindex="-1" aria-describedby="${id}-e">${(f.options || []).map(o => `<label class="chk"><input type="checkbox" data-chk="${f.name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join("")}</fieldset>`;
+    else if (f.type === "sign") ctl = `<fieldset class="sigf" name="${f.name}" id="${id}" tabindex="-1" aria-describedby="${id}-e"><div class="sigpad"><canvas width="700" height="260" aria-label="Ruang tandatangan"></canvas><span class="sl"></span></div><div class="sigbar"></div><div class="sigst" role="status"></div></fieldset>`;
     else if (f.type === "tel") ctl = `<input ${common} type="tel" inputmode="tel" autocomplete="tel" placeholder="cth. 0123456789">`;
     else if (f.type === "number") ctl = `<input ${common} type="number" inputmode="numeric" min="0" step="1">`;
     else ctl = `<input ${common} type="${f.type}">`;
@@ -396,10 +409,49 @@ function FormRenderer(form) {
   root.append(card, pv);
 
   const ctl = n => $(`[name="${n}"]`, fm);
+  const sigs = {};
+  form.fields.filter(f => f.type === "sign" && f.name).forEach(f => {
+    const fs = ctl(f.name), cv = $("canvas", fs), pad = $(".sigpad", fs), bar = $(".sigbar", fs), st = $(".sigst", fs), g = cv.getContext("2d");
+    let strokes = [], base = null, locked = false, cur = null, drawing = false;
+    const say = t => { st.textContent = t; };
+    const paint = () => {
+      g.clearRect(0, 0, cv.width, cv.height);
+      if (base) g.drawImage(base, 0, 0, cv.width, cv.height);
+      g.strokeStyle = "#12285c"; g.lineWidth = 4.5; g.lineCap = g.lineJoin = "round";
+      strokes.forEach(s => { g.beginPath(); s.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); if (s.length === 1) g.lineTo(s[0][0] + .1, s[0][1]); g.stroke(); });
+    };
+    const btn = (t, cls, fn) => { const b = el("button", cls || "", t); b.type = "button"; b.onclick = fn; return b; };
+    const render = () => {
+      pad.classList.toggle("lock", locked); bar.innerHTML = "";
+      if (locked) { bar.append(btn("✏ Edit", "", edit), btn("🗑 Padam", "", clear)); say("✔ Tandatangan disimpan."); }
+      else { bar.append(btn("↩ Undur", "", undo), btn("🗑 Padam", "", clear), btn("💾 Simpan", "pri", save)); say(base || strokes.length ? "Belum disimpan. Tekan Simpan." : "Conteng tandatangan anda di ruang putih di atas, kemudian tekan Simpan."); }
+    };
+    const loadImg = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+    const touch = () => { pv.hidden = true; fs.setAttribute("aria-invalid", "false"); const er = $(`#${fs.id}-e`, fm); if (er) er.textContent = ""; };
+    function undo() { strokes.pop(); paint(); render(); }
+    function clear() { strokes = []; base = null; locked = false; vals[f.name] = ""; cur = ""; paint(); render(); touch(); store.set(key, vals); }
+    function edit() { locked = false; strokes = []; paint(); render(); say("Mod edit: tambah conteng atau tekan Padam untuk mula semula."); touch(); }
+    function save() {
+      if (!base && !strokes.length) { say("Sila conteng tandatangan dahulu."); return; }
+      vals[f.name] = cv.toDataURL("image/png"); cur = vals[f.name];
+      loadImg(vals[f.name]).then(i => { base = i; strokes = []; locked = true; paint(); render(); touch(); store.set(key, vals); });
+    }
+    const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+    cv.addEventListener("pointerdown", e => { if (locked) return; e.preventDefault(); drawing = true; try { cv.setPointerCapture(e.pointerId); } catch (_) {} strokes.push([pt(e)]); paint(); render(); });
+    cv.addEventListener("pointermove", e => { if (!drawing) return; e.preventDefault(); strokes[strokes.length - 1].push(pt(e)); paint(); });
+    const stop = () => { drawing = false; };
+    cv.addEventListener("pointerup", stop); cv.addEventListener("pointercancel", stop);
+    sigs[f.name] = { restore: async () => {
+      if ((vals[f.name] || "") === cur) return;
+      cur = vals[f.name] || ""; strokes = []; base = await loadImg(cur); locked = !!base; paint(); render();
+    } };
+    render();
+  });
   const sync = () => {
     form.fields.forEach(f => { if (f.name && typeof calc[f.calc] === "function") vals[f.name] = String(calc[f.calc](vals)); });
     form.fields.forEach(f => {
       if (!f.name) return;
+      if (f.type === "sign") { sigs[f.name].restore(); return; }
       if (f.type === "tickbox") { const sel = String(vals[f.name] ?? "").split(/,\s*/); ctl(f.name).querySelectorAll("input[data-chk]").forEach(x => { x.checked = sel.includes(x.value); }); return; }
       if (ctl(f.name).value !== (vals[f.name] ?? "")) ctl(f.name).value = vals[f.name] ?? "";
     });
@@ -412,7 +464,8 @@ function FormRenderer(form) {
     form.fields.forEach(f => {
       if (!f.name) return;
       const v = (vals[f.name] ?? "").toString().trim(); let m = "";
-      if (f.required && !v) m = `Sila isi ${f.label.replace(/^\S+\s/u, m => /[\p{Emoji}]/u.test(m) ? "" : m)}.`;
+      if (f.type === "sign" && f.required && !v) m = "Sila conteng tandatangan dan tekan Simpan.";
+      else if (f.required && !v) m = `Sila isi ${f.label.replace(/^\S+\s/u, m => /[\p{Emoji}]/u.test(m) ? "" : m)}.`;
       else if (f.price && v && !/^\d+$/.test(v)) m = "Masukkan nombor bulat, cth. 1.";
       else if (f.type === "tel" && v && !/^\+?[0-9][0-9\s-]{7,13}$/.test(v)) m = "Format nombor telefon tidak sah (cth. 0123456789).";
       else if (f.type === "number" && v && !(+v >= 0)) m = "Masukkan nombor sah.";
@@ -444,10 +497,28 @@ function FormRenderer(form) {
     }
     summary.hidden = true;
     const to = recipientOf(tpl), okTo = validWa(to), url = okTo ? waUrl(to, msg) : "";
-    let w = null; if (okTo && form.pdf !== "1") { try { w = window.open(url, "_blank"); if (w) w.opener = null; } catch (e) {} }
-    actions.innerHTML = `${okTo ? `<div class="ok" role="status">${w ? "WhatsApp dibuka. Tekan Hantar di WhatsApp." : form.pdf === "1" ? "Maklumat sedia. Sila pilih salah satu di bawah." : "Tekan butang di bawah untuk membuka WhatsApp."}</div><a class="btn wa" target="_blank" rel="noopener" href="${url}">📲 Buka WhatsApp</a>` : '<div class="summary">Nombor penerima belum ditetapkan. Sila guna Salin Mesej.</div>'}<button type="button" class="btn alt" id="cp">📋 Salin Mesej</button><div class="ok" id="cpm" role="status"></div>`;
+    let w = null; if (okTo && form.pdf !== "1" && !form.docs) { try { w = window.open(url, "_blank"); if (w) w.opener = null; } catch (e) {} }
+    actions.innerHTML = `${okTo ? `<div class="ok" role="status">${w ? "WhatsApp dibuka. Tekan Hantar di WhatsApp." : form.pdf === "1" || form.docs ? "Maklumat sedia. Sila pilih salah satu di bawah." : "Tekan butang di bawah untuk membuka WhatsApp."}</div><a class="btn wa" target="_blank" rel="noopener" href="${url}">📲 Buka WhatsApp</a>` : '<div class="summary">Nombor penerima belum ditetapkan. Sila guna Salin Mesej.</div>'}<button type="button" class="btn alt" id="cp">📋 Salin Mesej</button><div class="ok" id="cpm" role="status"></div>`;
     pv.hidden = false;
     $("#cp", actions).onclick = async () => { $("#cpm", actions).textContent = (await copyText(msg)) ? "Mesej disalin." : "Gagal menyalin mesej."; };
+    if (form.docs) {
+      actions.insertAdjacentHTML("beforeend", '<div class="hint" id="dgs" role="status">Menjana gambar…</div><div class="dgal" id="dgal"></div><div class="hint" id="dgh" hidden>Kongsi Gambar: pilih WhatsApp dan nombor Admin, kemudian tekan Hantar. Jika telefon tidak menyokong, gambar akan dimuat turun: lampirkan dalam WhatsApp.</div>');
+      const ds = t => { $("#dgs", actions).textContent = t; };
+      renderDocs(form, vals).then(files => {
+        const gal = $("#dgal", actions);
+        files.forEach(f => { const u = URL.createObjectURL(f); gal.insertAdjacentHTML("beforeend", `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="${esc(f.name)}"></a>`); });
+        gal.insertAdjacentHTML("afterend", '<button type="button" class="btn alt" id="dgsh">🖼 Kongsi Gambar</button><button type="button" class="btn alt" id="dgdl">⬇ Muat turun Gambar</button>');
+        $("#dgh", actions).hidden = false; ds(`${files.length} gambar sedia. Ketik gambar untuk lihat saiz penuh.`);
+        const dl = () => files.forEach((f, i) => setTimeout(() => saveFile(f), i * 600));
+        $("#dgdl", actions).onclick = () => { dl(); ds("Gambar dimuat turun."); };
+        $("#dgsh", actions).onclick = async () => {
+          try {
+            if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: form.title });
+            else { dl(); ds("Telefon ini tidak menyokong kongsi terus. Gambar dimuat turun: lampirkan dalam WhatsApp."); }
+          } catch (e) { if (e && e.name === "AbortError") return; ds("Gagal berkongsi. Cuba Muat turun Gambar."); }
+        };
+      }).catch(() => ds("Gagal menjana gambar. Sila cuba lagi atau gunakan Salin Mesej."));
+    }
     if (form.pdf === "1") {
       actions.insertAdjacentHTML("beforeend", '<button type="button" class="btn alt" id="pdfs">📄 Kongsi PDF</button><button type="button" class="btn alt" id="pdfd">⬇ Muat turun PDF</button><div class="hint">Kongsi PDF: pilih WhatsApp dan nombor Admin, kemudian tekan Hantar. Jika telefon tidak menyokong, PDF akan dimuat turun.</div><div class="ok" id="pdfm" role="status"></div>');
       const pm = t => { $("#pdfm", actions).textContent = t; };
@@ -463,6 +534,43 @@ function FormRenderer(form) {
     pv.scrollIntoView({ block: "start" });
   });
   sync(); return root;
+}
+
+/* ===== Gambar dokumen: lukis data borang di atas imej latar (form.docs) ===== */
+function saveFile(f) { const u = URL.createObjectURL(f), a = el("a"); a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+async function renderDocs(form, vals) {
+  const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+  const types = Object.fromEntries(form.fields.filter(f => f.name).map(f => [f.name, f.type]));
+  const val = k => { const v = (vals[k] ?? "").toString().trim(); return types[k] === "date" && v ? v.split("-").reverse().join("/") : v; };
+  const files = [];
+  for (let n = 0; n < form.docs.length; n++) {
+    const d = form.docs[n], bg = await img(d.bg), W = d.w || bg.naturalWidth, H = d.h || bg.naturalHeight;
+    const cv = el("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
+    g.drawImage(bg, 0, 0, W, H); g.fillStyle = g.strokeStyle = d.color || "#12285c"; g.textBaseline = "alphabetic";
+    for (const it of d.items || []) {
+      if (it.t === "text") {
+        const v = val(it.f); if (!v) continue; let sz = it.size || 24; const fam = `${it.bold ? "bold " : ""}%spx Arial, Helvetica, sans-serif`;
+        g.font = fam.replace("%s", sz); const mw = it.maxW || 400; let w = g.measureText(v).width;
+        if (w > mw) { sz = Math.max(sz * .55, sz * mw / w); g.font = fam.replace("%s", sz); w = g.measureText(v).width; }
+        let t = v; while (w > mw && t.length > 1) { t = t.slice(0, -1); w = g.measureText(t + "…").width; } if (t !== v) t += "…";
+        g.fillText(t, it.x, it.y);
+      } else if (it.t === "tick") {
+        const sel = (vals[it.f] ?? "").toString().split(/,\s*/); if (!sel.includes(it.v)) continue;
+        const s = it.s || 16; g.lineWidth = 3.2; g.lineCap = g.lineJoin = "round"; g.beginPath();
+        g.moveTo(it.x + s * .17, it.y + s * .5); g.lineTo(it.x + s * .42, it.y + s * .8); g.lineTo(it.x + s * .9, it.y + s * .1); g.stroke();
+      } else if (it.t === "sign") {
+        const v = vals[it.f]; if (!v) continue; const si = await img(v);
+        const t = el("canvas"); t.width = si.naturalWidth; t.height = si.naturalHeight; const tg = t.getContext("2d"); tg.drawImage(si, 0, 0);
+        const px = tg.getImageData(0, 0, t.width, t.height).data; let x0 = t.width, y0 = t.height, x1 = -1, y1 = -1;
+        for (let y = 0; y < t.height; y++) for (let x = 0; x < t.width; x++) if (px[(y * t.width + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < 0) continue; const cw = x1 - x0 + 1, ch = y1 - y0 + 1, k = Math.min(it.w / cw, it.h / ch, 1.6), dw = cw * k, dh = ch * k;
+        g.drawImage(t, x0, y0, cw, ch, it.x + (it.w - dw) / 2, it.y + it.h - dh, dw, dh);
+      }
+    }
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", .92));
+    files.push(new File([blob], (d.file || `${form.id}-${n + 1}`) + ".jpg", { type: "image/jpeg" }));
+  }
+  return files;
 }
 
 /* ===== PDF: jana PDF ringkas daripada borang (tanpa pustaka luar; teks Latin sahaja) ===== */
@@ -688,7 +796,7 @@ function toDataUrl(file) {
 }
 
 /* ============ ⑧ ADMIN PANEL (#/admin) ============ */
-const STATUSES = ["active", "draft", "coming-soon", "hidden"], KINDS = ["form", "page", "audio", "video", "image", "link", "faq", "contact", "content"], FTYPES = ["text", "tel", "date", "textarea", "number", "select", "tickbox"];
+const STATUSES = ["active", "draft", "coming-soon", "hidden"], KINDS = ["form", "page", "audio", "video", "image", "link", "faq", "contact", "content"], FTYPES = ["text", "tel", "date", "textarea", "number", "select", "tickbox", "sign"];
 const COLS = {
   menus: { l: "Menu", a: MENUS, f: [["title", "Tajuk"], ["icon", "Ikon (emoji)"], ["description", "Keterangan"], ["pageId", "Halaman untuk menu ini (pilihan; dipaparkan di atas submenu)", "pgsel"], ["status", "Status", "status"]], n: () => ({ title: "Menu baharu", icon: "📌", status: "draft" }) },
   submenus: { l: "Submenu", a: SUBMENUS, f: [["menuId", "Menu induk", "menu"], ["title", "Tajuk"], ["icon", "Ikon (emoji)"], ["kind", "Jenis", "kind"], ["ref", "Rujukan (pilih item)", "ref"], ["status", "Status", "status"]], n: () => ({ menuId: MENUS[0] && MENUS[0].id, title: "Submenu baharu", icon: "📌", kind: "content", status: "draft" }) },
@@ -1045,7 +1153,7 @@ document.addEventListener("pointermove", e => { const f = e.target.closest && e.
 document.addEventListener("pointerout", e => { const f = e.target.closest && e.target.closest(".cardshot"); if (f) { f.style.setProperty("--rx", "0deg"); f.style.setProperty("--ry", "0deg"); } });
 window.addEventListener("hashchange", route);
 (async () => {
-  try { const r = await Promise.race([fetch("config.json?t=" + Date.now(), { cache: "no-store" }), new Promise((_, no) => setTimeout(no, 2500))]); if (r.ok) applyCfg(await r.json()); } catch (e) {}
+  try { const r = await Promise.race([fetch("config.json?t=" + Date.now(), { cache: "no-store" }), new Promise((_, no) => setTimeout(no, 12000))]); if (r.ok) applyCfg(await r.json()); } catch (e) {}
   try { route(); } catch (e) { console.error(e); $("#app").innerHTML = '<p class="empty" style="padding:60px 16px">Maaf, ralat berlaku. Sila muat semula halaman.</p>'; }
 })();
 </script>
