@@ -101,6 +101,9 @@ label{display:block;font-weight:600;margin:14px 0 6px}
 .sigbar button{flex:1 1 90px;min-height:44px;border:2px solid var(--line);background:var(--bg);border-radius:12px;font:inherit;font-weight:600;cursor:pointer;color:inherit}
 .sigbar button.pri{background:var(--brand);border-color:var(--brand);color:#fff}
 .sigst{margin-top:6px;font-size:.9rem;min-height:1.2em}
+.copbox{display:flex;align-items:center;justify-content:center;min-height:150px;border:2px dashed var(--line);border-radius:14px;padding:10px;background:#fff repeating-conic-gradient(#eceef3 0 25%,#fff 0 50%) 0 0/20px 20px;cursor:pointer;color:#4a5270;text-align:center}
+.copbox img{max-width:100%;max-height:220px}
+.sigf[aria-invalid="true"] .copbox{border-color:var(--err)}
 .stp{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}.stp .btn{margin-top:8px}.dgal{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
 .dgal img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;display:block;background:#fff}
 .req{color:var(--err)}
@@ -131,6 +134,7 @@ input[readonly]{opacity:.8}
 .foot{text-align:center;color:var(--mute);font-size:14px;margin-top:28px}
 .guide li{margin:8px 0}
 .guide code{background:var(--bg);padding:1px 6px;border-radius:6px}
+.guide h2{font-size:18px;margin:18px 0 8px}.guide h2:first-child{margin-top:0}.guide details{border:1px solid var(--line);border-radius:12px;padding:0 12px;margin:8px 0}.guide summary{cursor:pointer;font-weight:700;padding:12px 0;min-height:24px}.guide ol,.guide ul{padding-left:22px;margin:0 0 12px}
 .arow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .sb{min-width:44px;min-height:44px;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;font:600 15px Figtree,system-ui,sans-serif;cursor:pointer}
 .sb.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
@@ -332,7 +336,7 @@ function problems() {
 }
 function renderTemplate(tpl, vals, fields) {
   const types = Object.fromEntries(fields.filter(f => f.name).map(f => [f.name, f.type]));
-  const get = k => { const v = (vals[k] ?? "").toString().trim(); if (types[k] === "sign") return v ? "Ya (tandatangan digital dalam gambar)" : ""; return types[k] === "date" && v ? v.split("-").reverse().join("/") : v; };
+  const get = k => { const v = (vals[k] ?? "").toString().trim(); if (types[k] === "sign") return v ? "Ya (tandatangan digital dalam gambar)" : ""; if (types[k] === "cop") return v.startsWith("data:") ? "Ya (cop dalam gambar)" : ""; return types[k] === "date" && v ? v.split("-").reverse().join("/") : v; };
   return tpl.split("\n").map(line => {
     let drop = false;
     line = line.replace(/\{\{(\??)(\w+)\}\}/g, (_, opt, k) => { const v = get(k); if (opt && !v) drop = true; return v || "…"; });
@@ -392,6 +396,7 @@ function FormRenderer(form) {
     if (f.type === "textarea") ctl = `<textarea ${common} rows="4"></textarea>`;
     else if (f.type === "select") ctl = `<select ${common}><option value="">— Pilih —</option>${f.options.map(o => `<option>${esc(o)}</option>`).join("")}</select>`;
     else if (f.type === "tickbox") ctl = `<fieldset class="chks" name="${f.name}" id="${id}" tabindex="-1" aria-describedby="${id}-e">${(f.options || []).map(o => `<label class="chk"><input type="checkbox" data-chk="${f.name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join("")}</fieldset>`;
+    else if (f.type === "cop") ctl = `<fieldset class="sigf" name="${f.name}" id="${id}" tabindex="-1" aria-describedby="${id}-e"><label class="copbox"><input type="file" accept="image/*" hidden><span></span></label><div class="sigbar"></div><div class="sigst" role="status"></div></fieldset>`;
     else if (f.type === "sign") ctl = `<fieldset class="sigf" name="${f.name}" id="${id}" tabindex="-1" aria-describedby="${id}-e"><div class="sigpad"><canvas width="700" height="260" aria-label="Ruang tandatangan"></canvas><span class="sl"></span></div><div class="sigbar"></div><div class="sigst" role="status"></div></fieldset>`;
     else if (f.type === "tel") ctl = `<input ${common} type="tel" inputmode="tel" autocomplete="tel" placeholder="cth. 0123456789">`;
     else if (f.type === "number") ctl = `<input ${common} type="number" inputmode="numeric" min="0" step="1">`;
@@ -447,11 +452,34 @@ function FormRenderer(form) {
     } };
     render();
   });
+  form.fields.filter(f => f.type === "cop" && f.name).forEach(f => {
+    const fs = ctl(f.name), inp = $("input", fs), view = $(".copbox span", fs), bar = $(".sigbar", fs), st = $(".sigst", fs);
+    let cur = null;
+    const btn = (t, fn) => { const b = el("button", "", t); b.type = "button"; b.onclick = fn; return b; };
+    const touch = () => { pv.hidden = true; fs.setAttribute("aria-invalid", "false"); const er = $(`#${fs.id}-e`, fm); if (er) er.textContent = ""; };
+    const render = msg => {
+      const v = vals[f.name] || "", has = v.startsWith("data:image"); cur = v; bar.innerHTML = "";
+      view.innerHTML = has ? `<img src="${esc(v)}" alt="Cop rasmi (latar telus)">` : "📷 Ketik untuk muat naik gambar cop";
+      if (has) bar.append(btn("🔄 Tukar gambar", () => inp.click()), btn("🗑 Padam", () => { vals[f.name] = ""; touch(); sync(); render(); }));
+      st.textContent = msg || (has ? "✔ Cop sedia. Latar telah dijadikan telus." : "");
+    };
+    inp.addEventListener("change", async () => {
+      const file = inp.files && inp.files[0]; inp.value = ""; if (!file) return;
+      st.textContent = "Memproses gambar…";
+      try {
+        const out = await cutoutStamp(file);
+        if (!out) { render("Cop tidak dapat dikesan. Ambil gambar cop yang jelas di atas kertas putih."); return; }
+        vals[f.name] = out; touch(); sync(); render();
+      } catch (e) { render("Gambar tidak dapat dibaca. Sila guna fail JPG atau PNG."); }
+    });
+    sigs[f.name] = { restore: () => { if ((vals[f.name] || "") !== cur) render(); } };
+    render();
+  });
   const sync = () => {
     form.fields.forEach(f => { if (f.name && typeof calc[f.calc] === "function") vals[f.name] = String(calc[f.calc](vals)); });
     form.fields.forEach(f => {
       if (!f.name) return;
-      if (f.type === "sign") { sigs[f.name].restore(); return; }
+      if (f.type === "sign" || f.type === "cop") { sigs[f.name].restore(); return; }
       if (f.type === "tickbox") { const sel = String(vals[f.name] ?? "").split(/,\s*/); ctl(f.name).querySelectorAll("input[data-chk]").forEach(x => { x.checked = sel.includes(x.value); }); return; }
       if (ctl(f.name).value !== (vals[f.name] ?? "")) ctl(f.name).value = vals[f.name] ?? "";
     });
@@ -465,6 +493,7 @@ function FormRenderer(form) {
       if (!f.name) return;
       const v = (vals[f.name] ?? "").toString().trim(); let m = "";
       if (f.type === "sign" && f.required && !v) m = "Sila conteng tandatangan dan tekan Simpan.";
+      else if (f.type === "cop" && f.required && !v.startsWith("data:")) m = "Sila muat naik gambar cop.";
       else if (f.required && !v) m = `Sila isi ${f.label.replace(/^\S+\s/u, m => /[\p{Emoji}]/u.test(m) ? "" : m)}.`;
       else if (f.price && v && !/^\d+$/.test(v)) m = "Masukkan nombor bulat, cth. 1.";
       else if (f.type === "tel" && v && !/^\+?[0-9][0-9\s-]{7,13}$/.test(v)) m = "Format nombor telefon tidak sah (cth. 0123456789).";
@@ -500,9 +529,8 @@ function FormRenderer(form) {
     let w = null; if (okTo && form.pdf !== "1" && !form.docs) { try { w = window.open(url, "_blank"); if (w) w.opener = null; } catch (e) {} }
     if (form.docs) {
       const who = esc(form.shareName || "penerima");
-      actions.innerHTML = `<div class="ok" role="status">Maklumat sedia. Ikut langkah di bawah mengikut turutan.</div>
-<div class="stp"><b>Langkah 1 — Hantar 2 gambar</b><div class="hint" id="dgs" role="status">Menjana gambar…</div><div class="dgal" id="dgal"></div><button type="button" class="btn" id="dgsh" disabled>🖼 Kongsi Gambar</button><div class="hint">Tekan butang, pilih <b>WhatsApp</b>, kemudian pilih kenalan <b>${who}</b> dan tekan Hantar. Jika telefon tidak menyokong kongsi, gambar dimuat turun automatik: lampirkan dua gambar itu dari Galeri.</div></div>
-<div class="stp"><b>Langkah 2 — Hantar mesej teks</b>${okTo ? `<a class="btn wa" target="_blank" rel="noopener" href="${url}">📲 Buka WhatsApp</a><div class="hint">Chat <b>${who}</b> akan terbuka dengan mesej siap ditulis. Tekan Hantar.</div>` : '<div class="summary">Nombor penerima belum ditetapkan.</div>'}</div>`;
+      actions.innerHTML = `<div class="ok" role="status">Maklumat sedia.</div>
+<div class="stp"><b>Gambar untuk Dihantar</b><div class="hint" id="dgs" role="status">Menjana gambar…</div><div class="dgal" id="dgal"></div><button type="button" class="btn" id="dgsh" disabled>🖼 Kongsi Gambar</button><div class="hint">Tekan butang, pilih <b>WhatsApp</b>, kemudian pilih kenalan <b>${who}</b> dan tekan Hantar. Jika telefon tidak menyokong kongsi, gambar dimuat turun automatik: lampirkan gambar itu dari Galeri.</div></div>`;
       pv.hidden = false;
       const ds = t => { $("#dgs", actions).textContent = t; };
       renderDocs(form, vals).then(files => {
@@ -540,6 +568,47 @@ function FormRenderer(form) {
   sync(); return root;
 }
 
+/* ===== Cop: buang latar kertas (termasuk bayang) supaya telus, kemudian pangkas ===== */
+async function cutoutStamp(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight)), W = Math.max(1, Math.round(im.naturalWidth * k)), H = Math.max(1, Math.round(im.naturalHeight * k));
+    const cv = el("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.drawImage(im, 0, 0, W, H);
+    const id = g.getImageData(0, 0, W, H), px = id.data;
+    // anggar warna kertas setiap petak (persentil ke-90)
+    const C = 48, nx = Math.ceil(W / C), ny = Math.ceil(H / C), grid = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const h = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)]; let n = 0;
+      for (let y = j * C; y < Math.min(H, j * C + C); y++) for (let x = i * C; x < Math.min(W, i * C + C); x++) { const o = (y * W + x) * 4; h[0][px[o]]++; h[1][px[o + 1]]++; h[2][px[o + 2]]++; n++; }
+      grid.push(h.map(a => { let s = 0, v = 255; while (v > 0 && (s += a[v]) < n * .1) v--; return v; }));
+    }
+    const top = [0, 1, 2].map(c => { const a = grid.map(q => q[c]).sort((p, q) => p - q); return a[Math.floor(a.length * .8)] || 255; });
+    grid.forEach(q => q.forEach((v, c) => { q[c] = Math.max(v, top[c] * .75, 1); }));
+    const at = (i, j, c) => grid[Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))][c];
+    const rows = new Uint32Array(H), cols = new Uint32Array(W);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4, gx = x / C - .5, gy = y / C - .5, i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j;
+      let d = 0;
+      for (let c = 0; c < 3; c++) {
+        const bg = (at(i, j, c) * (1 - fx) + at(i + 1, j, c) * fx) * (1 - fy) + (at(i, j + 1, c) * (1 - fx) + at(i + 1, j + 1, c) * fx) * fy;
+        const r = Math.min(1, px[o + c] / bg); d = Math.max(d, 1 - r); px[o + c] = Math.round(r * 255);
+      }
+      const al = Math.max(0, Math.min(1, (d - .12) / .22)); px[o + 3] = Math.round(al * 255);
+      if (al > .5) { rows[y]++; cols[x]++; }
+    }
+    const lo = a => a.findIndex(v => v > 2), hi = a => { for (let i = a.length - 1; i >= 0; i--) if (a[i] > 2) return i; return -1; };
+    let x0 = lo(cols), x1 = hi(cols), y0 = lo(rows), y1 = hi(rows);
+    if (x0 < 0 || y0 < 0 || x1 - x0 < 20 || y1 - y0 < 20) return "";
+    x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(W - 1, x1 + 4); y1 = Math.min(H - 1, y1 + 4);
+    g.putImageData(id, 0, 0);
+    const cw = x1 - x0 + 1, ch = y1 - y0 + 1, z = Math.min(1, 500 / Math.max(cw, ch));
+    const o = el("canvas"); o.width = Math.round(cw * z); o.height = Math.round(ch * z); o.getContext("2d").drawImage(cv, x0, y0, cw, ch, 0, 0, o.width, o.height);
+    return o.toDataURL("image/png");
+  } finally { URL.revokeObjectURL(url); }
+}
+
 /* ===== Gambar dokumen: lukis data borang di atas imej latar (form.docs) ===== */
 function saveFile(f) { const u = URL.createObjectURL(f), a = el("a"); a.href = u; a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
 async function renderDocs(form, vals) {
@@ -562,6 +631,10 @@ async function renderDocs(form, vals) {
         const sel = (vals[it.f] ?? "").toString().split(/,\s*/); if (!sel.includes(it.v)) continue;
         const s = it.s || 16; g.lineWidth = 3.2; g.lineCap = g.lineJoin = "round"; g.beginPath();
         g.moveTo(it.x + s * .17, it.y + s * .5); g.lineTo(it.x + s * .42, it.y + s * .8); g.lineTo(it.x + s * .9, it.y + s * .1); g.stroke();
+      } else if (it.t === "cop") {
+        const v = vals[it.f] || ""; if (!v.startsWith("data:image")) continue; const si = await img(v);
+        const k = Math.min(it.w / si.naturalWidth, it.h / si.naturalHeight), dw = si.naturalWidth * k, dh = si.naturalHeight * k;
+        g.save(); g.globalCompositeOperation = "multiply"; g.drawImage(si, it.x + (it.w - dw) / 2, it.y + (it.h - dh) / 2, dw, dh); g.restore();
       } else if (it.t === "sign") {
         const v = vals[it.f]; if (!v) continue; const si = await img(v);
         const t = el("canvas"); t.width = si.naturalWidth; t.height = si.naturalHeight; const tg = t.getContext("2d"); tg.drawImage(si, 0, 0);
@@ -800,7 +873,7 @@ function toDataUrl(file) {
 }
 
 /* ============ ⑧ ADMIN PANEL (#/admin) ============ */
-const STATUSES = ["active", "draft", "coming-soon", "hidden"], KINDS = ["form", "page", "audio", "video", "image", "link", "faq", "contact", "content"], FTYPES = ["text", "tel", "date", "textarea", "number", "select", "tickbox", "sign"];
+const STATUSES = ["active", "draft", "coming-soon", "hidden"], KINDS = ["form", "page", "audio", "video", "image", "link", "faq", "contact", "content"], FTYPES = ["text", "tel", "date", "textarea", "number", "select", "tickbox", "sign", "cop"];
 const COLS = {
   menus: { l: "Menu", a: MENUS, f: [["title", "Tajuk"], ["icon", "Ikon (emoji)"], ["description", "Keterangan"], ["pageId", "Halaman untuk menu ini (pilihan; dipaparkan di atas submenu)", "pgsel"], ["status", "Status", "status"]], n: () => ({ title: "Menu baharu", icon: "📌", status: "draft" }) },
   submenus: { l: "Submenu", a: SUBMENUS, f: [["menuId", "Menu induk", "menu"], ["title", "Tajuk"], ["icon", "Ikon (emoji)"], ["kind", "Jenis", "kind"], ["ref", "Rujukan (pilih item)", "ref"], ["status", "Status", "status"]], n: () => ({ menuId: MENUS[0] && MENUS[0].id, title: "Submenu baharu", icon: "📌", kind: "content", status: "draft" }) },
@@ -1075,23 +1148,31 @@ const LOGOS = [["data:image/webp;base64,UklGRm4JAABXRUJQVlA4IGIJAABQLQCdASptAEAA
 const Hero = (back, title, sub, extra = "", pre = "") => `<header class="hero">${tickerHTML()}<div class="wrap"><div class="top"><a class="brand" href="#/" aria-label="${SETTINGS.brand} — menu utama">${SETTINGS.brand}</a><div class="logos">${LOGOS.map(l => `<img src="${l[0]}" width="${l[1]}" height="${l[2]}" alt="${l[3]}">`).join("")}</div></div>${back ? `<a class="back" href="${back}">← Kembali</a>` : ""}${pre}<h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ""}${extra}</div></header>`;
 const PHONE_SVG = `<svg viewBox="0 0 120 150" width="96" role="img" aria-label="Ilustrasi telefon awam" style="margin-top:16px"><rect x="22" y="8" width="76" height="134" rx="14" fill="#F5B63B"/><rect x="34" y="22" width="52" height="30" rx="6" fill="#12263A"/><rect x="34" y="62" width="52" height="46" rx="6" fill="#0B7A70"/><circle cx="46" cy="76" r="4" fill="#fff"/><circle cx="60" cy="76" r="4" fill="#fff"/><circle cx="74" cy="76" r="4" fill="#fff"/><circle cx="46" cy="92" r="4" fill="#fff"/><circle cx="60" cy="92" r="4" fill="#fff"/><circle cx="74" cy="92" r="4" fill="#fff"/><rect x="48" y="118" width="24" height="6" rx="3" fill="#12263A"/></svg>`;
 
-const GUIDE = [
-  ["A. Struktur", "Satu fail <code>index.html</code> dengan bahagian ①Config/Data ②Template ③Borang ④Kiraan ⑤Util/WhatsApp ⑥Komponen ⑦Router. Bila membesar, pecahkan ke <code>data/ forms/ templates/ components/</code> (setiap bahagian sudah berasingan)."],
-  ["B. Schema", "Setiap item: id, title, description, icon, status, sortOrder, createdAt, updatedAt. Status: active, draft, coming-soon, hidden. Koleksi: MENUS, SUBMENUS, FORMS (medan dalam <code>fields</code>), TEMPLATES, MEDIA, FAQ, CONTACTS, SETTINGS."],
-  ["C. Menu aktif", "Telefon Awam Helocore (Aduan Kerosakan), Kad Helocore (Aduan Kad Hilang/Rosak), Tempahan (Borang Tempahan Selatan). Topup &amp; MyPelajar: Akan Datang."],
-  ["D. Tambah menu", "Tambah objek dalam <code>MENUS</code>, kemudian submenu dalam <code>SUBMENUS</code> dengan <code>menuId</code> sepadan. Tukar status ke <code>active</code> untuk menerbitkan."],
-  ["E. Tambah template", "Tambah objek dalam <code>TEMPLATES</code> {id, recipient, status, text}. Guna <code>{{medan}}</code>; <code>{{?medan}}</code> membuang baris jika kosong."],
-  ["F. Tambah borang", "Tambah dalam <code>FORMS</code> dengan <code>template</code> = id template, dan senarai <code>fields</code> (text, tel, date, textarea, number, select). Kemudian pautkan dengan submenu <code>kind:'form', ref:id</code>."],
-  ["G. Tukar nombor WhatsApp", "Admin → <b>Nombor</b>: simpan nombor bernama (cth. Aduan, Tempahan). Admin → <b>Template</b>: pilih nombor penerima (kosong = nombor lalai di <b>Tetapan</b>). Menukar nombor di satu tempat mengemas kini semua template berkaitan."],
-  ["H. Audio / video / imej / pautan", "Admin → Media → tampal pautan perkongsian: YouTube, Vimeo, Google Drive, Dropbox, GitHub atau URL fail (.mp3 .mp4 .jpg …). Hos lain (4shared, OneDrive, MediaFire) dibuka sebagai butang pautan. Jenis <b>pautan</b> memaparkan butang Buka untuk sebarang URL. Kemudian tetapkan submenu (jenis sama) dan status <code>active</code>."],
-  ["I. Deploy", "Muat naik fail ini ke Netlify Drop, Vercel, Cloudflare Pages atau GitHub Pages. Kongsi pautan di WhatsApp. Isi <code>og:image</code> dengan URL gambar sebenar."],
-  ["Panel Admin", "Buka <code>#/admin</code> (pemilik/penyunting sahaja). Edit menu, submenu, borang, template, media, FAQ dan hubungi, kemudian tekan <b>Terbitkan perubahan</b> supaya pelawat nampak versi baharu."],
-  ["Notis (teks bergerak di header)", "Admin → <b>Notis</b> → tambah. Isi <b>Teks notis</b> (satu baris ringkas), pautan pilihan, halaman sasaran, tarikh mula/tamat dan status <code>active</code>. Beberapa notis aktif bergerak berturut-turut. Tekan 👁 untuk pratonton, kemudian Terbitkan."],
-  ["Halaman (gambar + penerangan)", "Admin → <b>Halaman</b> → tambah, kemudian tambah blok (gambar, teks, butang, video, audio) dan susun. Tambah media dahulu di tab Media. Kemudian Submenu: jenis <code>page</code>, Rujukan = id halaman, status <code>active</code>."],
-  ["Halaman pada menu atau submenu", "Menu: Admin → Menu → ✎ → <b>Halaman untuk menu ini</b> (halaman dipaparkan di atas submenu, atau sendirian jika tiada submenu). Submenu: jenis <code>page</code> dan pilih halaman dalam Rujukan. Butang dalam halaman: pilih destinasi daripada senarai <b>Pergi ke</b>."],
-  ["Tukar id", "Admin → ✎ Edit → medan <b>Id</b>. Rujukan dikemas kini automatik. Untuk menu/submenu, id lama disimpan sebagai <b>alias</b> supaya pautan lama masih berfungsi."],
-  ["Formula tempahan", "Enjin kiraan ada di <code>CALC</code>. Formula belum ditetapkan, jadi medan bayaran diisi manual."]
-];
+const GUIDE = (() => {
+  const ol = (...x) => `<ol>${x.map(i => `<li>${i}</li>`).join("")}</ol>`, ul = (...x) => `<ul>${x.map(i => `<li>${i}</li>`).join("")}</ul>`, note = t => `<p class="hint">${t}</p>`;
+  return [
+  ["Bahagian 1 — Untuk pengguna"],
+  ["1. Cara guna portal", ol("Buka pautan portal di telefon.", "Ketik menu (contohnya <b>Kad Helocore</b> atau <b>Ejen</b>).", "Ketik submenu yang dikehendaki.", "Guna <b>← Kembali</b> untuk ke skrin sebelumnya.")],
+  ["2. Isi borang aduan atau tempahan", ol("Buka borang daripada menu berkenaan.", "Isi semua ruangan yang wajib.", "Tekan butang hantar di bawah borang. Jika ada ruangan tertinggal, ia ditanda merah: lengkapkan dan tekan semula.", "WhatsApp dibuka dengan mesej siap ditulis. Jika tidak terbuka, tekan <b>📲 Buka WhatsApp</b>, atau <b>📋 Salin Mesej</b> dan tampal dalam WhatsApp.", "Semak mesej, kemudian tekan <b>Hantar</b> dalam WhatsApp. Mesej belum dihantar selagi butang itu tidak ditekan.")],
+  ["3. Pengakuan Penerimaan Perlantikan: isi maklumat", ol("Ketik <b>Ejen</b>, kemudian <b>Pengakuan Penerimaan Perlantikan</b>.", "Bahagian A: isi nama sekolah/kod, nama ejen/koperasi, nama wakil, no. kad pengenalan dan no. telefon wakil.", "Bahagian B: tandakan (✓) kaedah tambah nilai. Boleh pilih lebih daripada satu.", "Bahagian C: buat tandatangan dan muat naik cop (lihat panduan 4 dan 5), kemudian semak nama dan tarikh.")],
+  ["4. Tandatangan digital", ol("Conteng tandatangan dengan jari di ruang putih.", "Tekan <b>↩ Undur</b> untuk buang conteng terakhir, atau <b>🗑 Padam</b> untuk mula semula.", "Tekan <b>💾 Simpan</b>. Tandatangan wajib disimpan sebelum borang dihantar.", "Selepas disimpan, tekan <b>✏ Edit</b> untuk tambah conteng (Simpan semula), atau <b>🗑 Padam</b> untuk ganti.")],
+  ["5. Muat naik cop rasmi (jika berkaitan)", ol("Cop di atas kertas putih kosong.", "Ambil gambar dari atas, dekat dengan cop, tempat yang terang. Elakkan meja atau tulisan lain dalam gambar.", "Ketik kotak <b>📷 Ketik untuk muat naik gambar cop</b> dan pilih gambar tersebut.", "Tunggu sebentar: latar kertas dibuang secara automatik.", "Semak paparan. Jika tidak kemas, tekan <b>🔄 Tukar gambar</b> atau <b>🗑 Padam</b>.")],
+  ["6. Hantar gambar borang pengakuan", ol("Tekan butang <b>SUBMIT</b> di bawah borang.", "Di bahagian <b>Gambar untuk Dihantar</b>, tunggu sehingga 2 gambar muncul.", "Ketik setiap gambar dan semak ejaan, tanda ✓, tandatangan dan cop. Jika salah, betulkan borang dan tekan SUBMIT semula.", "Tekan <b>🖼 Kongsi Gambar</b>.", "Pilih <b>WhatsApp</b>, kemudian pilih kenalan <b>En Hisham (SM Selatan)</b>. Pastikan nama betul.", "Tekan <b>Hantar</b> dalam WhatsApp.") + note("Jika telefon tidak menyokong kongsi, gambar dimuat turun: buka chat WhatsApp En Hisham, tekan ikon lampiran, pilih Galeri, pilih 2 gambar itu dan Hantar. Maklumat borang kekal selagi tab pelayar tidak ditutup.")],
+  ["Bahagian 2 — Untuk admin"],
+  ["7. Buka panel admin dan simpan perubahan", ol("Buka alamat portal dan tambah <code>#/admin</code> di hujung, atau ketik <b>Admin</b> di bahagian bawah.", "Pilih tab (Menu, Submenu, Borang dan lain-lain), tekan ✎ pada item dan ubah.", "Tekan <b>📤 Terbitkan perubahan</b>. Jika ada amaran ⚠, betulkan, atau tekan sekali lagi untuk teruskan.", "Tunggu 1–2 minit, kemudian muat semula portal dan semak.") + note("Perubahan hanya dilihat pengguna selepas diterbitkan. Penerbitan ke GitHub perlukan token (panduan 8).")],
+  ["8. Sediakan token GitHub (sekali sahaja setiap peranti)", ol("Log masuk GitHub, buka <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens</b>.", "Tekan <b>Generate new token</b> dan tetapkan tarikh luput.", "Pada Repository access, pilih <b>Only select repositories</b> → <code>Portalhelocore</code>.", "Pada Repository permissions, tetapkan <b>Contents: Read and write</b>.", "Jana dan salin token, kemudian tampal dalam kotak <b>Token GitHub</b> di panel admin.") + note("Jangan kongsi token. Jika token luput, jana yang baharu.")],
+  ["9. Status item", ul("<code>active</code>: dipaparkan (jika kandungannya lengkap).", "<code>draft</code> atau <code>hidden</code>: tidak dipaparkan.", "<code>coming-soon</code>: dipaparkan sebagai Akan Datang.") + note("Item active tanpa kandungan juga dipaparkan sebagai Akan Datang.")],
+  ["10. Tambah menu dan submenu", ol("Tab <b>Menu</b> → <b>+ Tambah menu</b>: isi tajuk, ikon, keterangan.", "Tab <b>Submenu</b> → <b>+ Tambah submenu</b>: pilih menu induk, tajuk dan <b>Jenis</b> (form, page, image, video, audio, link, faq, contact).", "Pilih <b>Rujukan</b> (borang, halaman atau media). Jenis faq dan contact tidak perlu rujukan.", "Tukar status kedua-duanya kepada <code>active</code>, kemudian Terbitkan.")],
+  ["11. Media (gambar, video, audio, pautan)", ol("Tab <b>Media</b> → <b>+ Tambah media</b>.", "Isi tajuk dan jenis.", "Pada Sumber, tampal pautan (YouTube, Drive, Dropbox, GitHub, URL fail) atau muat naik imej. Pautan Drive mesti dikongsi kepada <b>Anyone with the link</b>.", "Status <code>active</code>, kemudian pautkan pada submenu jenis yang sama.")],
+  ["12. Halaman (gambar + penerangan)", ol("Tambah media dahulu (panduan 11).", "Tab <b>Halaman</b> → <b>+ Tambah halaman</b>.", "Tekan butang + untuk tambah blok (gambar, teks, butang, video, audio) dan susun dengan ↑ ↓.", "Tukar status kepada <code>active</code>.", "Paparkan: di tab Menu pilih <b>Halaman untuk menu ini</b>, atau buat submenu jenis <code>page</code> dan pilih halaman itu.", "Terbitkan.")],
+  ["13. Borang dan template WhatsApp", ol("Tab <b>Template</b>: tambah atau edit teks mesej. <code>{{nama}}</code> diganti dengan jawapan medan <code>nama</code>; <code>{{?nama}}</code> membuang baris itu jika kosong.", "Pilih nombor penerima dan status <code>active</code>.", "Tab <b>Borang</b>: tambah atau edit borang, pilih <b>Template WhatsApp</b>.", "Tekan <b>+ Medan</b> (atau <b>+ Pemisah</b> untuk tajuk bahagian). Isi nama medan, label, jenis dan sama ada wajib.", "Pautkan borang pada submenu jenis <code>form</code>, kemudian Terbitkan.") + note("Kedudukan teks, tanda ✓, tandatangan dan cop pada gambar borang pengakuan ditetapkan dalam config.json dan tidak boleh disusun melalui panel admin. Jangan tukar nama medan borang itu, jika tidak ruangan pada gambar menjadi kosong.")],
+  ["14. Tukar nombor atau nama penerima", ol("Tab <b>Nombor</b>: ubah nombor WhatsApp. Semua template yang menggunakannya turut berubah.", "Untuk menukar penerima satu borang sahaja: tab <b>Template</b> → pilih nombor penerima lain.", "Borang pengakuan: tab <b>Borang</b> → ubah <b>Nama kenalan WhatsApp (arahan Kongsi Gambar)</b>. Ini teks arahan sahaja; pengguna tetap memilih kenalan sendiri.", "Terbitkan.")],
+  ["15. Notis (teks bergerak di atas)", ol("Tab <b>Notis</b> → <b>+ Tambah notis</b>.", "Isi teks satu baris dan pautan (pilihan).", "Tetapkan tarikh mula/tamat (pilihan) dan status <code>active</code>.", "Tekan 👁 untuk pratonton, kemudian Terbitkan.")],
+  ["16. Event, komisyen dan harga", ol("Tab <b>Tetapan</b>.", "Pilih <b>Jenis event</b>: Normal atau Promosi (menentukan kadar komisyen tempahan).", "Semak peringkat komisyen dan harga seunit.", "Terbitkan, kemudian uji satu tempahan untuk semak kiraan.")],
+  ["17. Sandaran dan pemulihan", ol("Sebelum perubahan besar, tekan <b>⬇ Muat turun sandaran</b> dan simpan fail itu.", "Untuk pulih: pilih <b>Pulihkan daripada fail sandaran</b>, atau pilih salah satu sandaran automatik.", "Semak, kemudian tekan <b>Terbitkan perubahan</b>.")],
+  ["18. Kemas kini fail di GitHub (tanpa panel admin)", ol("Buka repo <code>Portalhelocore</code> di GitHub.", "Tekan <b>Add file → Upload files</b>.", "Pilih <code>index.html</code> dan/atau <code>config.json</code> (nama mesti sama tepat).", "Tekan <b>Commit changes</b>.", "Tunggu 1–2 minit dan muat semula portal.") + note("config.json mengandungi semua kandungan anda. Jangan ganti dengan fail lama. Jika Terbitkan gagal, tekan <b>⬇ Muat turun config.json</b> dan muat naik fail itu dengan cara di atas.")]
+  ];
+})();
 
 function route() {
   { const h = (location.hash || "#/").split("/"); // pautan lama (alias) → id semasa
@@ -1141,9 +1222,9 @@ function route() {
     html = Hero("#/", "Panel Admin", "Urus menu, borang, template WhatsApp dan media.");
     body.append(AdminPage());
   } else if (a === "panduan") {
-    meta("Panduan — Helocore", "Cara menambah menu, borang, template dan media.");
-    html = Hero("#/", "Panduan penyelenggaraan", "Semua kandungan diurus melalui konfigurasi.");
-    body.append(el("div", "card guide", GUIDE.map(([t, d]) => `<h2 style="font-size:17px;margin:16px 0 0">${t}</h2><p style="margin:4px 0">${d}</p>`).join("")));
+    meta("Panduan — Helocore", "Panduan langkah demi langkah untuk pengguna dan admin.");
+    html = Hero("#/", "Panduan", "Langkah demi langkah. Ketik tajuk untuk buka.");
+    body.append(el("div", "card guide", GUIDE.map(([t, d]) => d ? `<details><summary>${t}</summary><div>${d}</div></details>` : `<h2>${t}</h2>`).join("")));
   } else {
     meta("Halaman tidak ditemui — Helocore", "Halaman tidak ditemui.");
     html = Hero("#/", "Halaman tidak ditemui", "Pautan mungkin tidak betul atau sudah dialih.");
