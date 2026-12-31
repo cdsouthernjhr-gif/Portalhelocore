@@ -101,7 +101,7 @@ label{display:block;font-weight:600;margin:14px 0 6px}
 .sigbar button{flex:1 1 90px;min-height:44px;border:2px solid var(--line);background:var(--bg);border-radius:12px;font:inherit;font-weight:600;cursor:pointer;color:inherit}
 .sigbar button.pri{background:var(--brand);border-color:var(--brand);color:#fff}
 .sigst{margin-top:6px;font-size:.9rem;min-height:1.2em}
-.dgal{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.stp{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}.stp .btn{margin-top:8px}.dgal{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
 .dgal img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;display:block;background:#fff}
 .req{color:var(--err)}
 input,select,textarea{width:100%;min-height:48px;font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:10px 14px}
@@ -498,27 +498,31 @@ function FormRenderer(form) {
     summary.hidden = true;
     const to = recipientOf(tpl), okTo = validWa(to), url = okTo ? waUrl(to, msg) : "";
     let w = null; if (okTo && form.pdf !== "1" && !form.docs) { try { w = window.open(url, "_blank"); if (w) w.opener = null; } catch (e) {} }
-    actions.innerHTML = `${okTo ? `<div class="ok" role="status">${w ? "WhatsApp dibuka. Tekan Hantar di WhatsApp." : form.pdf === "1" || form.docs ? "Maklumat sedia. Sila pilih salah satu di bawah." : "Tekan butang di bawah untuk membuka WhatsApp."}</div><a class="btn wa" target="_blank" rel="noopener" href="${url}">📲 Buka WhatsApp</a>` : '<div class="summary">Nombor penerima belum ditetapkan. Sila guna Salin Mesej.</div>'}<button type="button" class="btn alt" id="cp">📋 Salin Mesej</button><div class="ok" id="cpm" role="status"></div>`;
-    pv.hidden = false;
-    $("#cp", actions).onclick = async () => { $("#cpm", actions).textContent = (await copyText(msg)) ? "Mesej disalin." : "Gagal menyalin mesej."; };
     if (form.docs) {
-      actions.insertAdjacentHTML("beforeend", '<div class="hint" id="dgs" role="status">Menjana gambar…</div><div class="dgal" id="dgal"></div><div class="hint" id="dgh" hidden>Kongsi Gambar: pilih WhatsApp dan nombor Admin, kemudian tekan Hantar. Jika telefon tidak menyokong, gambar akan dimuat turun: lampirkan dalam WhatsApp.</div>');
+      const who = esc(form.shareName || "penerima");
+      actions.innerHTML = `<div class="ok" role="status">Maklumat sedia. Ikut langkah di bawah mengikut turutan.</div>
+<div class="stp"><b>Langkah 1 — Hantar 2 gambar</b><div class="hint" id="dgs" role="status">Menjana gambar…</div><div class="dgal" id="dgal"></div><button type="button" class="btn" id="dgsh" disabled>🖼 Kongsi Gambar</button><div class="hint">Tekan butang, pilih <b>WhatsApp</b>, kemudian pilih kenalan <b>${who}</b> dan tekan Hantar. Jika telefon tidak menyokong kongsi, gambar dimuat turun automatik: lampirkan dua gambar itu dari Galeri.</div></div>
+<div class="stp"><b>Langkah 2 — Hantar mesej teks</b>${okTo ? `<a class="btn wa" target="_blank" rel="noopener" href="${url}">📲 Buka WhatsApp</a><div class="hint">Chat <b>${who}</b> akan terbuka dengan mesej siap ditulis. Tekan Hantar.</div>` : '<div class="summary">Nombor penerima belum ditetapkan.</div>'}</div>`;
+      pv.hidden = false;
       const ds = t => { $("#dgs", actions).textContent = t; };
       renderDocs(form, vals).then(files => {
         const gal = $("#dgal", actions);
         files.forEach(f => { const u = URL.createObjectURL(f); gal.insertAdjacentHTML("beforeend", `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" alt="${esc(f.name)}"></a>`); });
-        gal.insertAdjacentHTML("afterend", '<button type="button" class="btn alt" id="dgsh">🖼 Kongsi Gambar</button><button type="button" class="btn alt" id="dgdl">⬇ Muat turun Gambar</button>');
-        $("#dgh", actions).hidden = false; ds(`${files.length} gambar sedia. Ketik gambar untuk lihat saiz penuh.`);
-        const dl = () => files.forEach((f, i) => setTimeout(() => saveFile(f), i * 600));
-        $("#dgdl", actions).onclick = () => { dl(); ds("Gambar dimuat turun."); };
-        $("#dgsh", actions).onclick = async () => {
+        ds(`${files.length} gambar sedia. Ketik gambar untuk lihat saiz penuh.`);
+        const sh = $("#dgsh", actions); sh.disabled = false;
+        sh.onclick = async () => {
+          const dl = () => files.forEach((f, i) => setTimeout(() => saveFile(f), i * 600));
           try {
             if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: form.title });
             else { dl(); ds("Telefon ini tidak menyokong kongsi terus. Gambar dimuat turun: lampirkan dalam WhatsApp."); }
-          } catch (e) { if (e && e.name === "AbortError") return; ds("Gagal berkongsi. Cuba Muat turun Gambar."); }
+          } catch (e) { if (e && e.name === "AbortError") return; dl(); ds("Gagal berkongsi. Gambar dimuat turun: lampirkan dalam WhatsApp."); }
         };
-      }).catch(() => ds("Gagal menjana gambar. Sila cuba lagi atau gunakan Salin Mesej."));
+      }).catch(() => ds("Gagal menjana gambar. Sila cuba lagi."));
+      pv.scrollIntoView({ block: "start" }); return;
     }
+    actions.innerHTML = `${okTo ? `<div class="ok" role="status">${w ? "WhatsApp dibuka. Tekan Hantar di WhatsApp." : form.pdf === "1" ? "Maklumat sedia. Sila pilih salah satu di bawah." : "Tekan butang di bawah untuk membuka WhatsApp."}</div><a class="btn wa" target="_blank" rel="noopener" href="${url}">📲 Buka WhatsApp</a>` : '<div class="summary">Nombor penerima belum ditetapkan. Sila guna Salin Mesej.</div>'}<button type="button" class="btn alt" id="cp">📋 Salin Mesej</button><div class="ok" id="cpm" role="status"></div>`;
+    pv.hidden = false;
+    $("#cp", actions).onclick = async () => { $("#cpm", actions).textContent = (await copyText(msg)) ? "Mesej disalin." : "Gagal menyalin mesej."; };
     if (form.pdf === "1") {
       actions.insertAdjacentHTML("beforeend", '<button type="button" class="btn alt" id="pdfs">📄 Kongsi PDF</button><button type="button" class="btn alt" id="pdfd">⬇ Muat turun PDF</button><div class="hint">Kongsi PDF: pilih WhatsApp dan nombor Admin, kemudian tekan Hantar. Jika telefon tidak menyokong, PDF akan dimuat turun.</div><div class="ok" id="pdfm" role="status"></div>');
       const pm = t => { $("#pdfm", actions).textContent = t; };
@@ -800,7 +804,7 @@ const STATUSES = ["active", "draft", "coming-soon", "hidden"], KINDS = ["form", 
 const COLS = {
   menus: { l: "Menu", a: MENUS, f: [["title", "Tajuk"], ["icon", "Ikon (emoji)"], ["description", "Keterangan"], ["pageId", "Halaman untuk menu ini (pilihan; dipaparkan di atas submenu)", "pgsel"], ["status", "Status", "status"]], n: () => ({ title: "Menu baharu", icon: "📌", status: "draft" }) },
   submenus: { l: "Submenu", a: SUBMENUS, f: [["menuId", "Menu induk", "menu"], ["title", "Tajuk"], ["icon", "Ikon (emoji)"], ["kind", "Jenis", "kind"], ["ref", "Rujukan (pilih item)", "ref"], ["status", "Status", "status"]], n: () => ({ menuId: MENUS[0] && MENUS[0].id, title: "Submenu baharu", icon: "📌", kind: "content", status: "draft" }) },
-  forms: { l: "Borang", a: FORMS, fields: 1, f: [["title", "Tajuk"], ["description", "Keterangan"], ["template", "Template WhatsApp", "tpl"], ["cta", "Teks butang"], ["note", "Nota"], ["pdf", "Sediakan PDF selepas hantar (butang Kongsi/Muat turun PDF)", "pdf"], ["pdfHead", "Teks kepala PDF (cth. LAMPIRAN 1, pilihan)"]], n: () => ({ title: "Borang baharu", template: "", fields: [], status: "draft" }) },
+  forms: { l: "Borang", a: FORMS, fields: 1, f: [["title", "Tajuk"], ["description", "Keterangan"], ["template", "Template WhatsApp", "tpl"], ["shareName", "Nama kenalan WhatsApp (arahan Kongsi Gambar)"], ["cta", "Teks butang"], ["note", "Nota"], ["pdf", "Sediakan PDF selepas hantar (butang Kongsi/Muat turun PDF)", "pdf"], ["pdfHead", "Teks kepala PDF (cth. LAMPIRAN 1, pilihan)"]], n: () => ({ title: "Borang baharu", template: "", fields: [], status: "draft" }) },
   templates: { l: "Template", a: TEMPLATES, f: [["title", "Nama"], ["recipientId", "Nombor penerima (kosong = nombor lalai)", "num0"], ["status", "Status", "status"], ["text", "Teks mesej ({{medan}} / {{?medan}})", "area"]], n: () => ({ title: "Template baharu", recipientId: "", text: "", status: "draft" }) },
   media: { l: "Media", a: MEDIA, f: [["title", "Tajuk"], ["type", "Jenis", "mtype"], ["src", "Sumber (tampal pautan: YouTube, Drive, Dropbox, GitHub, URL fail, atau muat naik imej)", "src"], ["alt", "Teks alternatif imej"], ["status", "Status", "status"]], n: () => ({ title: "Media baharu", type: "audio", src: "" }) },
   faq: { l: "FAQ", a: FAQ, f: [["menuId", "Menu", "menu"], ["q", "Soalan"], ["a", "Jawapan", "area"], ["status", "Status", "status"]], n: () => ({ menuId: MENUS[0] && MENUS[0].id, q: "Soalan baharu", a: "", status: "draft" }) },
