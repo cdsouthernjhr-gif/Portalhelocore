@@ -704,7 +704,7 @@
    "icon": "",
    "status": "active",
    "createdAt": "2026-11-25",
-   "updatedAt": "2026-11-25",
+   "updatedAt": "2026-12-31",
    "sortOrder": 5,
    "id": "pengakuan-ejen",
    "title": "Pengakuan Penerimaan Perlantikan",
@@ -749,7 +749,7 @@
     },
     {
      "name": "kaedah",
-     "label": "Kaedah tambah nilai yang ingin digunakan",
+     "label": "Kaedah tambah nilai yang digunakan",
      "type": "tickbox",
      "required": true,
      "options": [
@@ -793,7 +793,7 @@
     }
    ],
    "cta": "SUBMIT",
-   "pdf": "",
+   "pdf": "1",
    "pdfHead": "LAMPIRAN 1",
    "docs": [
     {
