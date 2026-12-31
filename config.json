@@ -1424,7 +1424,7 @@
   {
    "description": "",
    "icon": "",
-   "status": "draft",
+   "status": "hidden",
    "sortOrder": 1,
    "createdAt": "2026-10-03",
    "updatedAt": "2026-12-31",
